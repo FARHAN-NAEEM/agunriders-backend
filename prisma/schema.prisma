@@ -1,0 +1,251 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  MEMBER
+}
+
+enum TourStatus {
+  DRAFT
+  ACTIVE
+  COMPLETED
+  LOCKED
+  CANCELLED
+}
+
+enum SplitType {
+  EQUAL
+  CUSTOM
+  PERCENTAGE
+}
+
+enum LoanType {
+  TOUR_FUND
+  MEMBER_TO_MEMBER
+}
+
+enum PaymentMethod {
+  CASH
+  BKASH
+  NAGAD
+  BANK
+  OTHER
+}
+
+enum SettlementStatus {
+  PENDING
+  CONFIRMED
+}
+
+enum SettlementSource {
+  MANUAL
+  LOAN
+  EXPENSE
+  FUEL
+}
+
+model User {
+  id           String   @id @default(uuid())
+  name         String
+  email        String   @unique
+  phone        String?
+  passwordHash String
+  role         Role     @default(MEMBER)
+  avatarUrl    String?
+  drivingLicenseNumber String?
+  motorcycleRegistrationNumber String?
+  motorcycleModel String?
+  status       String   @default("ACTIVE")
+  deletedAt    DateTime?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  createdTours        Tour[]              @relation("CreatedTours")
+  tourMembers         TourMember[]
+  paidExpenses        Expense[]           @relation("ExpensePaidBy")
+  expenseShares       ExpenseMember[]
+  loansGiven          Loan[]              @relation("LoanLender")
+  loansTaken          Loan[]              @relation("LoanBorrower")
+  fuelDriven          FuelExpense[]       @relation("FuelDriver")
+  fuelPaid            FuelExpense[]       @relation("FuelPaidBy")
+  fuelShares          FuelExpenseMember[]
+  settlementsPaid     Settlement[]        @relation("SettlementPaidBy")
+  settlementsReceived Settlement[]        @relation("SettlementReceivedBy")
+  refreshTokens       RefreshToken[]
+}
+
+model Tour {
+  id              String     @id @default(uuid())
+  title           String
+  startLocation   String?
+  destination     String
+  startDate       DateTime
+  endDate         DateTime?
+  description     String?
+  estimatedBudget Decimal?   @db.Decimal(12, 2)
+  status          TourStatus @default(DRAFT)
+  createdById     String
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+
+  createdBy User @relation("CreatedTours", fields: [createdById], references: [id])
+
+  members      TourMember[]
+  expenses     Expense[]
+  loans        Loan[]
+  fuelExpenses FuelExpense[]
+  settlements  Settlement[]
+}
+
+model TourMember {
+  id       String   @id @default(uuid())
+  tourId   String
+  userId   String
+  isActive Boolean  @default(true)
+  joinedAt DateTime @default(now())
+
+  tour Tour @relation(fields: [tourId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id])
+
+  @@unique([tourId, userId])
+  @@index([userId])
+}
+
+model Expense {
+  id          String    @id @default(uuid())
+  tourId      String
+  title       String
+  amount      Decimal   @db.Decimal(12, 2)
+  paidById    String
+  category    String
+  splitType   SplitType @default(EQUAL)
+  expenseDate DateTime  @default(now())
+  description String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  tour   Tour @relation(fields: [tourId], references: [id], onDelete: Cascade)
+  paidBy User @relation("ExpensePaidBy", fields: [paidById], references: [id])
+
+  members ExpenseMember[]
+  settlements Settlement[] @relation("ExpenseSettlements")
+}
+
+model ExpenseMember {
+  id          String  @id @default(uuid())
+  expenseId   String
+  userId      String
+  shareAmount Decimal @db.Decimal(12, 2)
+  isIncluded  Boolean @default(true)
+
+  expense Expense @relation(fields: [expenseId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id])
+
+  @@unique([expenseId, userId])
+  @@index([userId])
+}
+
+model Loan {
+  id         String   @id @default(uuid())
+  tourId     String
+  lenderId   String
+  borrowerId String?
+  amount     Decimal  @db.Decimal(12, 2)
+  loanType   LoanType @default(MEMBER_TO_MEMBER)
+  reason     String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  tour       Tour        @relation(fields: [tourId], references: [id], onDelete: Cascade)
+  lender     User        @relation("LoanLender", fields: [lenderId], references: [id])
+  borrower   User?       @relation("LoanBorrower", fields: [borrowerId], references: [id])
+  settlement Settlement? @relation("LoanSettlement")
+}
+
+model FuelExpense {
+  id          String   @id @default(uuid())
+  tourId      String
+  vehicleName String
+  driverId    String
+  paidById    String
+  amount      Decimal  @db.Decimal(12, 2)
+  fuelLiters  Decimal? @db.Decimal(10, 2)
+  distance    Decimal? @db.Decimal(12, 2)
+  note        String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  tour   Tour @relation(fields: [tourId], references: [id], onDelete: Cascade)
+  driver User @relation("FuelDriver", fields: [driverId], references: [id])
+  paidBy User @relation("FuelPaidBy", fields: [paidById], references: [id])
+
+  members FuelExpenseMember[]
+  settlements Settlement[] @relation("FuelSettlements")
+}
+
+model FuelExpenseMember {
+  id            String  @id @default(uuid())
+  fuelExpenseId String
+  userId        String
+  shareAmount   Decimal @db.Decimal(12, 2)
+
+  fuelExpense FuelExpense @relation(fields: [fuelExpenseId], references: [id], onDelete: Cascade)
+  user        User        @relation(fields: [userId], references: [id])
+
+  @@unique([fuelExpenseId, userId])
+  @@index([userId])
+}
+
+model Settlement {
+  id            String           @id @default(uuid())
+  tourId        String
+  paidById      String
+  receivedById  String
+  amount        Decimal          @db.Decimal(12, 2)
+  paymentMethod PaymentMethod    @default(CASH)
+  status        SettlementStatus @default(PENDING)
+  source        SettlementSource @default(MANUAL)
+  loanId        String?          @unique
+  expenseId     String?
+  fuelExpenseId String?
+  note          String?
+  confirmedAt   DateTime?
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @default(now()) @updatedAt
+
+  tour       Tour  @relation(fields: [tourId], references: [id], onDelete: Cascade)
+  paidBy     User  @relation("SettlementPaidBy", fields: [paidById], references: [id])
+  receivedBy User  @relation("SettlementReceivedBy", fields: [receivedById], references: [id])
+  loan       Loan? @relation("LoanSettlement", fields: [loanId], references: [id], onDelete: Cascade)
+  expense    Expense? @relation("ExpenseSettlements", fields: [expenseId], references: [id], onDelete: Cascade)
+  fuelExpense FuelExpense? @relation("FuelSettlements", fields: [fuelExpenseId], references: [id], onDelete: Cascade)
+
+  @@index([tourId])
+  @@index([paidById])
+  @@index([receivedById])
+  @@index([status])
+  @@index([source])
+  @@index([expenseId])
+  @@index([fuelExpenseId])
+  @@unique([expenseId, paidById, receivedById])
+  @@unique([fuelExpenseId, paidById, receivedById])
+}
+
+model RefreshToken {
+  id        String   @id @default(uuid())
+  userId    String
+  tokenHash String
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
