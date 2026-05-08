@@ -55,6 +55,7 @@ export class ReportsService {
           title: tour.title,
           startLocation: tour.startLocation,
           destination: tour.destination,
+          requirements: tour.requirements,
           estimatedBudget: tour.estimatedBudget,
           status: tour.status,
           startDate: tour.startDate,
@@ -81,6 +82,7 @@ export class ReportsService {
         title: tour.title,
         startLocation: tour.startLocation,
         destination: tour.destination,
+        requirements: tour.requirements,
         estimatedBudget: tour.estimatedBudget,
         status: tour.status,
         startDate: tour.startDate,
@@ -243,6 +245,7 @@ export class ReportsService {
     }
 
     for (const expense of tour.expenses) {
+      this.ensureBalanceUser(members, expense.paidBy, true);
       this.add(members, expense.paidById, 'totalPaidCents', toCents(String(expense.amount)));
 
       for (const member of expense.members) {
@@ -251,6 +254,7 @@ export class ReportsService {
     }
 
     for (const fuel of tour.fuelExpenses) {
+      this.ensureBalanceUser(members, fuel.paidBy, true);
       this.add(members, fuel.paidById, 'totalPaidCents', toCents(String(fuel.amount)));
 
       for (const member of fuel.members) {
@@ -388,6 +392,30 @@ export class ReportsService {
     if (member) {
       member[key] += amountCents;
     }
+  }
+
+  private ensureBalanceUser(
+    members: Map<string, MemberBalance>,
+    user: { id: string; name: string; email: string },
+    isActive: boolean,
+  ) {
+    if (members.has(user.id)) {
+      return;
+    }
+
+    members.set(user.id, {
+      userId: user.id,
+      name: user.name,
+      email: user.email,
+      isActive,
+      totalPaidCents: 0,
+      totalShareCents: 0,
+      loanGivenCents: 0,
+      loanTakenCents: 0,
+      settlementPaidCents: 0,
+      settlementReceivedCents: 0,
+      finalBalanceCents: 0,
+    });
   }
 
   private sum(values: number[]) {

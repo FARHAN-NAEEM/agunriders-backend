@@ -1,5 +1,6 @@
-import { Type } from 'class-transformer';
+import { Transform } from 'class-transformer';
 import {
+  IsArray,
   IsDateString,
   IsNumber,
   IsOptional,
@@ -14,7 +15,7 @@ export class UpdateTourDto {
 
   @IsOptional()
   @IsString()
-  startLocation?: string;
+  startLocation?: string | null;
 
   @IsOptional()
   @IsString()
@@ -26,15 +27,20 @@ export class UpdateTourDto {
 
   @IsOptional()
   @IsDateString()
-  endDate?: string;
+  endDate?: string | null;
 
   @IsOptional()
   @IsString()
-  description?: string;
+  description?: string | null;
 
   @IsOptional()
-  @Type(() => Number)
+  @IsArray()
+  @IsString({ each: true })
+  requirements?: string[] | null;
+
+  @IsOptional()
+  @Transform(({ value }) => (value === null || value === undefined ? value : Number(value)))
   @IsNumber()
   @Min(0)
-  estimatedBudget?: number;
+  estimatedBudget?: number | null;
 }

@@ -1,5 +1,6 @@
 import { Type } from 'class-transformer';
 import {
+  IsArray,
   IsDateString,
   IsNumber,
   IsOptional,
@@ -28,6 +29,11 @@ export class CreateTourDto {
   @IsOptional()
   @IsString()
   description?: string;
+
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  requirements?: string[];
 
   @IsOptional()
   @Type(() => Number)

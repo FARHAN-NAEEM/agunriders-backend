@@ -89,6 +89,7 @@ model Tour {
   startDate       DateTime
   endDate         DateTime?
   description     String?
+  requirements    String[]   @default([])
   estimatedBudget Decimal?   @db.Decimal(12, 2)
   status          TourStatus @default(DRAFT)
   createdById     String

@@ -10,8 +10,16 @@ import * as bcrypt from 'bcryptjs';
 import { AuthUser } from '../common/types/auth-user.type';
 import { PrismaService } from '../prisma/prisma.service';
 import { UsersService } from '../users/users.service';
+import { UpdateUserDto } from '../users/dto/update-user.dto';
 import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
+
+type RefreshPayload = {
+  sub: string;
+  exp?: number;
+};
+
+const ADMIN_REFRESH_TOKEN_EXPIRES_AT = new Date('9999-12-31T23:59:59.999Z');
 
 @Injectable()
 export class AuthService {
@@ -35,9 +43,6 @@ export class AuthService {
       email: dto.email.toLowerCase(),
       phone: dto.phone,
       avatarUrl: dto.avatarUrl,
-      drivingLicenseNumber: dto.drivingLicenseNumber,
-      motorcycleRegistrationNumber: dto.motorcycleRegistrationNumber,
-      motorcycleModel: dto.motorcycleModel,
       passwordHash,
       role: Role.MEMBER,
     });
@@ -63,8 +68,9 @@ export class AuthService {
 
   async refresh(refreshToken: string) {
     try {
-      const payload = await this.jwtService.verifyAsync<{ sub: string }>(refreshToken, {
+      const payload = await this.jwtService.verifyAsync<RefreshPayload>(refreshToken, {
         secret: this.config.get<string>('JWT_REFRESH_SECRET') ?? 'dev-refresh-secret',
+        ignoreExpiration: true,
       });
       const user = await this.prisma.user.findUnique({
         where: { id: payload.sub },
@@ -75,9 +81,16 @@ export class AuthService {
         throw new UnauthorizedException('রিফ্রেশ টোকেন সঠিক নয়');
       }
 
-      const activeTokens = user.refreshTokens.filter(
-        (token) => token.expiresAt.getTime() > Date.now(),
-      );
+      const tokenExpiresAt = payload.exp ? payload.exp * 1000 : null;
+      const isAdmin = user.role === Role.ADMIN;
+
+      if (!isAdmin && (!tokenExpiresAt || tokenExpiresAt <= Date.now())) {
+        throw new UnauthorizedException('রিফ্রেশ টোকেন সঠিক নয়');
+      }
+
+      const activeTokens = isAdmin
+        ? user.refreshTokens
+        : user.refreshTokens.filter((token) => token.expiresAt.getTime() > Date.now());
       const matchedToken = await this.findMatchingToken(refreshToken, activeTokens);
 
       if (!matchedToken) {
@@ -111,22 +124,31 @@ export class AuthService {
     return this.usersService.findPublicById(user.id);
   }
 
+  async updateProfile(userId: string, dto: UpdateUserDto) {
+    return this.usersService.updateSelf(userId, dto);
+  }
+
+  async deleteProfile(userId: string) {
+    return this.usersService.removeSelf(userId);
+  }
+
   private async issueTokenResponse(user: User) {
     const payload = { sub: user.id, email: user.email, role: user.role };
+    const isAdmin = user.role === Role.ADMIN;
     const accessToken = await this.jwtService.signAsync(payload, {
       secret: this.config.get<string>('JWT_ACCESS_SECRET') ?? 'dev-access-secret',
       expiresIn: this.jwtExpiresIn('JWT_ACCESS_EXPIRES_IN', '15m'),
     });
     const refreshToken = await this.jwtService.signAsync(payload, {
       secret: this.config.get<string>('JWT_REFRESH_SECRET') ?? 'dev-refresh-secret',
-      expiresIn: this.jwtExpiresIn('JWT_REFRESH_EXPIRES_IN', '7d'),
+      ...(isAdmin ? {} : { expiresIn: this.jwtExpiresIn('JWT_REFRESH_EXPIRES_IN', '7d') }),
     });
 
     await this.prisma.refreshToken.create({
       data: {
         userId: user.id,
         tokenHash: await bcrypt.hash(refreshToken, 12),
-        expiresAt: this.refreshExpiryDate(),
+        expiresAt: isAdmin ? ADMIN_REFRESH_TOKEN_EXPIRES_AT : this.refreshExpiryDate(),
       },
     });
 

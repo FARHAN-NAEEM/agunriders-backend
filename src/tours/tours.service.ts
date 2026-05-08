@@ -24,6 +24,7 @@ export class ToursService {
         startDate: new Date(dto.startDate),
         endDate: dto.endDate ? new Date(dto.endDate) : undefined,
         description: dto.description,
+        requirements: this.cleanRequirements(dto.requirements),
         estimatedBudget:
           dto.estimatedBudget !== undefined ? fromCents(toCents(dto.estimatedBudget)) : undefined,
         createdById,
@@ -80,13 +81,18 @@ export class ToursService {
       where: { id },
       data: {
         title: dto.title,
-        startLocation: dto.startLocation,
+        startLocation: dto.startLocation === undefined ? undefined : dto.startLocation || null,
         destination: dto.destination,
         startDate: dto.startDate ? new Date(dto.startDate) : undefined,
-        endDate: dto.endDate ? new Date(dto.endDate) : undefined,
-        description: dto.description,
+        endDate: dto.endDate === undefined ? undefined : dto.endDate ? new Date(dto.endDate) : null,
+        description: dto.description === undefined ? undefined : dto.description || null,
+        requirements: dto.requirements === undefined ? undefined : this.cleanRequirements(dto.requirements ?? []),
         estimatedBudget:
-          dto.estimatedBudget !== undefined ? fromCents(toCents(dto.estimatedBudget)) : undefined,
+          dto.estimatedBudget === undefined
+            ? undefined
+            : dto.estimatedBudget === null
+              ? null
+              : fromCents(toCents(dto.estimatedBudget)),
       },
       include: this.tourInclude(),
     });
@@ -228,6 +234,10 @@ export class ToursService {
       members: { include: { user: { select: this.userSelect() } } },
       _count: { select: { expenses: true, loans: true, fuelExpenses: true, settlements: true } },
     };
+  }
+
+  private cleanRequirements(requirements?: string[]) {
+    return [...new Set((requirements ?? []).map((item) => item.trim()).filter(Boolean))];
   }
 
   private userSelect(): Prisma.UserSelect {

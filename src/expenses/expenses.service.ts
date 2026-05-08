@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { PaymentMethod, Prisma, SettlementSource, SettlementStatus, SplitType } from '@prisma/client';
+import { PaymentMethod, Prisma, Role, SettlementSource, SettlementStatus, SplitType } from '@prisma/client';
 import { fromCents, splitCents, sumCents, toCents } from '../common/utils/money';
 import { ToursService } from '../tours/tours.service';
 import { CreateExpenseDto } from './dto/create-expense.dto';
@@ -16,7 +16,7 @@ export class ExpensesService {
 
   async create(tourId: string, dto: CreateExpenseDto) {
     await this.toursService.ensureEditableTour(tourId);
-    await this.toursService.ensureTourMember(tourId, dto.paidById);
+    await this.ensureAdminPayer(dto.paidById);
     await this.toursService.ensureTourMembers(
       tourId,
       dto.members.map((member) => member.userId),
@@ -78,7 +78,7 @@ export class ExpensesService {
     await this.toursService.ensureEditableTour(expense.tourId);
 
     if (dto.paidById) {
-      await this.toursService.ensureTourMember(expense.tourId, dto.paidById);
+      await this.ensureAdminPayer(dto.paidById);
     }
 
     const amountCents = toCents(dto.amount ?? Number(expense.amount));
@@ -231,6 +231,20 @@ export class ExpensesService {
     });
 
     return shares;
+  }
+
+  private async ensureAdminPayer(userId: string) {
+    const admin = await this.prisma.user.findFirst({
+      where: {
+        id: userId,
+        role: Role.ADMIN,
+        deletedAt: null,
+      },
+    });
+
+    if (!admin) {
+      throw new BadRequestException('পেমেন্টকারী হিসেবে শুধু অ্যাডমিন নির্বাচন করা যাবে');
+    }
   }
 
   private expenseInclude(): Prisma.ExpenseInclude {
